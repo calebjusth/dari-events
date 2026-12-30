@@ -1,0 +1,245 @@
+---
+---
+
+<section id="showreel-section" aria-label="Dari Events showreel">
+  <div class="showreel-sticky">
+    <div class="showreel-frame">
+      <video
+        class="showreel-video"
+        src="/showreel.mp4"
+        autoplay
+        muted
+        loop
+        playsinline
+        preload="auto"
+        aria-label="Dari Events showreel"
+      ></video>
+    </div>
+
+    <button class="showreel-audio" type="button" aria-pressed="false">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M11 5 6 9H3v6h3l5 4V5Z" />
+        <path class="icon-muted" d="m16 9 6 6m0-6-6 6" />
+        <path class="icon-sound" d="M15.5 8.5a5 5 0 0 1 0 7m3-10a9 9 0 0 1 0 13" />
+      </svg>
+      <span>Open with sound</span>
+    </button>
+  </div>
+</section>
+
+<style>
+  #showreel-section {
+    position: relative;
+    height: 260vh;
+    height: 260svh;
+    background: #042425;
+  }
+
+  .showreel-sticky {
+    position: sticky;
+    top: 0;
+    height: 100vh;
+    height: 100svh;
+    overflow: hidden;
+  }
+
+  /* The frame is always full screen. We only change how much of it is visible,
+     so the video never stretches. */
+  .showreel-frame {
+    --inset-x: 6vw;
+    --inset-y: 9vh;
+    --radius: 32px;
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    background: #101b19;
+    clip-path: inset(var(--inset-y) var(--inset-x) round var(--radius));
+  }
+
+  .showreel-video {
+    width: 100%;
+    height: 100%;
+    display: block;
+    object-fit: cover;
+    transform: scale(var(--zoom, 1.12));
+  }
+
+  .showreel-audio {
+    position: absolute;
+    z-index: 2;
+    right: clamp(1.5rem, 8vw, 7rem);
+    bottom: calc(clamp(1.5rem, 11vh, 6rem) + env(safe-area-inset-bottom, 0px));
+    display: inline-flex;
+    align-items: center;
+    gap: 0.55rem;
+    min-height: 44px;
+    padding: 0.7rem 1.15rem;
+    border: 1px solid rgb(248 250 249 / 28%);
+    border-radius: 999px;
+    color: #f8faf9;
+    background: rgb(8 10 9 / 60%);
+    backdrop-filter: blur(12px);
+    font: inherit;
+    font-size: 0.85rem;
+    cursor: pointer;
+    transition: background-color 200ms ease, border-color 200ms ease;
+  }
+
+  .showreel-audio:hover {
+    border-color: #f5bd02;
+    background: rgb(8 10 9 / 85%);
+  }
+
+  .showreel-audio:focus-visible {
+    outline: 2px solid #f5bd02;
+    outline-offset: 4px;
+  }
+
+  .showreel-audio svg {
+    width: 1.2rem;
+    height: 1.2rem;
+  }
+
+  .showreel-audio .icon-sound,
+  .showreel-audio[aria-pressed='true'] .icon-muted {
+    display: none;
+  }
+
+  .showreel-audio[aria-pressed='true'] .icon-sound {
+    display: inline;
+  }
+
+  @media (max-width: 640px) {
+    .showreel-frame {
+      --inset-x: 4vw;
+      --inset-y: 14vh;
+      --radius: 20px;
+    }
+
+    .showreel-audio {
+      right: 1.25rem;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    #showreel-section {
+      height: 100vh;
+      height: 100svh;
+    }
+  }
+</style>
+
+<script>
+  let cleanup: (() => void) | undefined;
+
+  const initShowreel = () => {
+    const section = document.querySelector<HTMLElement>('#showreel-section');
+    if (!section || section.dataset.ready) return;
+
+    const stage = section.querySelector<HTMLElement>('.showreel-sticky');
+    const frame = section.querySelector<HTMLElement>('.showreel-frame');
+    const video = section.querySelector<HTMLVideoElement>('.showreel-video');
+    const button = section.querySelector<HTMLButtonElement>('.showreel-audio');
+    const label = button?.querySelector('span');
+    if (!stage || !frame || !video || !button || !label) return;
+
+    section.dataset.ready = 'true';
+    const controller = new AbortController();
+    const { signal } = controller;
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+
+    // Sound: always starts muted
+    video.muted = true;
+
+    const updateButton = () => {
+      button.setAttribute('aria-pressed', String(!video.muted));
+      label.textContent = video.muted ? 'Open with sound' : 'Mute';
+    };
+
+    const play = () => video.play().catch(() => {});
+
+    button.addEventListener(
+      'click',
+      () => {
+        video.muted = !video.muted;
+        updateButton();
+        play();
+      },
+      { signal }
+    );
+
+    // Pause when off screen so sound doesn't follow the visitor down the page
+    const observer = new IntersectionObserver(([entry]) => {
+      if (entry.isIntersecting) play();
+      else video.pause();
+    });
+    observer.observe(section);
+
+    // Smooth scroll-driven expansion
+    let current = 0;
+    let target = 0;
+    let lastTime = 0;
+    let rafId = 0;
+
+    const readTarget = () => {
+      if (reducedMotion.matches) return 1;
+      const top = section.getBoundingClientRect().top;
+      const viewport = stage.offsetHeight;
+      const scrollRange = section.offsetHeight - viewport;
+      // Fully open a bit past halfway, then it holds full screen
+      const distance = viewport + scrollRange * 0.6;
+      return Math.max(0, Math.min(1, (viewport - top) / distance));
+    };
+
+    const render = (progress: number) => {
+      const eased = progress * progress * (3 - 2 * progress);
+      const closed = 1 - eased;
+      const mobile = window.innerWidth <= 640;
+
+      frame.style.setProperty('--inset-x', `${(mobile ? 4 : 6) * closed}vw`);
+      frame.style.setProperty('--inset-y', `${(mobile ? 14 : 9) * closed}vh`);
+      frame.style.setProperty('--radius', `${(mobile ? 20 : 32) * closed}px`);
+      video.style.setProperty('--zoom', String(1 + 0.12 * closed));
+    };
+
+    const tick = (time: number) => {
+      const delta = lastTime ? Math.min(time - lastTime, 64) : 16;
+      lastTime = time;
+      // Higher number = softer, more delayed motion
+      current += (target - current) * (1 - Math.exp(-delta / 120));
+
+      if (Math.abs(target - current) < 0.0005) {
+        current = target;
+        rafId = 0;
+        lastTime = 0;
+      } else {
+        rafId = requestAnimationFrame(tick);
+      }
+      render(current);
+    };
+
+    const update = () => {
+      target = readTarget();
+      if (!rafId) rafId = requestAnimationFrame(tick);
+    };
+
+    window.addEventListener('scroll', update, { passive: true, signal });
+    window.addEventListener('resize', update, { signal });
+    reducedMotion.addEventListener('change', update, { signal });
+
+    current = target = readTarget();
+    render(current);
+    updateButton();
+
+    cleanup = () => {
+      controller.abort();
+      observer.disconnect();
+      cancelAnimationFrame(rafId);
+      delete section.dataset.ready;
+    };
+  };
+
+  document.addEventListener('astro:page-load', initShowreel);
+  document.addEventListener('astro:before-swap', () => cleanup?.());
+  initShowreel();
+</script>
